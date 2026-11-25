@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "Search Codex conversations",
+  "overlay": { "kind": "popup", "at": "top", "offset": 46, "width": 760, "height": 0.8 }
+}

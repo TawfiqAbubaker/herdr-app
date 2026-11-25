@@ -42,3 +42,12 @@
 
 !/mods/spaces-indexed/ctrl-numbers.js
 !/mods/spaces-indexed/ctrl-state-macos.c
+
+!/mods/codex-search/
+/mods/codex-search/*
+!/mods/codex-search/main.js
+!/mods/codex-search/mod.json
+!/tools/
+/tools/*
+!/tools/codex-search/
+/tools/codex-search/target/
