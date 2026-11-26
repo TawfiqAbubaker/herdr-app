@@ -235,6 +235,8 @@ export default class Agents extends View {
     if (props()?.sortMenu) return this.sortMenu(t);
     if (props()?.characterMenu) return this.characterMenu(t);
     const hiddenCharacters = { dc: true, ...(shared("agents.hidden-characters") ?? {}) };
+    const compactHeaders = hiddenCharacters.dc;
+    const compactGroupHeight = 22;
     const collapsed = narrow();
     const sort = sortOf();
     let list = agents();
@@ -401,29 +403,31 @@ export default class Agents extends View {
       const open = !this.folded.has(g.id);
       const top = g.members.reduce((m, a) => ((RANK[a.status] ?? 0) > (RANK[m] ?? 0) ? a.status : m), null);
       if (g.id === "sec-2") {
-        return h_flex().id(g.id).h(hiddenCharacters.dc ? 26 : 38).px(8).gap(6).flex_none().items_center()
+        return h_flex().id(g.id).h(compactHeaders ? compactGroupHeight : 38).px(8).gap(6).flex_none().items_center()
           .on_mouse_down("right", () => this.openCharacterMenu())
           .text_size(11).cursor_pointer()
           .on_click((_e, cx) => {
             open ? this.folded.add(g.id) : this.folded.delete(g.id);
             cx.notify();
           })
-          .child(div().self_end().mb(-1).text_color(t.working).child("Working"))
-          .child(div().self_end().mb(-1).text_color(t.dim).child(String(g.members.length)))
+          .child(div().when(!hiddenCharacters.dc, el => el.self_end().mb(-1)).text_color(t.working).child("Working"))
+          .child(div().when(!hiddenCharacters.dc, el => el.self_end().mb(-1)).text_color(t.dim).child(String(g.members.length)))
           .when(!hiddenCharacters.dc, el => el.child(workingScene()))
           .child(div().flex_1())
           .when(!open, el => el.child(svg("mods/workspace-chrome/chevron-right.svg").size(11).text_color(t.dim)));
       }
       if (g.id === "sec-1") {
-        return h_flex().id(g.id).h(hiddenCharacters.carlos ? 26 : 40).px(8).gap(6).flex_none().items_center()
+        const compactIdle = compactHeaders && hiddenCharacters.carlos;
+        return h_flex().id(g.id).h(compactIdle ? compactGroupHeight : hiddenCharacters.carlos ? 26 : 40)
+          .px(8).gap(6).flex_none().items_center()
           .on_mouse_down("right", () => this.openCharacterMenu())
           .text_size(11).text_color(t.dim).cursor_pointer()
           .on_click((_e, cx) => {
             open ? this.folded.add(g.id) : this.folded.delete(g.id);
             cx.notify();
           })
-          .child(div().self_end().mb(-1).child("Idle"))
-          .child(div().self_end().mb(-1).child(String(g.members.length)))
+          .child(div().when(!compactIdle, el => el.self_end().mb(-1)).child("Idle"))
+          .child(div().when(!compactIdle, el => el.self_end().mb(-1)).child(String(g.members.length)))
           .when(!hiddenCharacters.carlos, el => el.child(idleScene(t)))
           .child(div().flex_1())
           .when(!open, el => el.child(svg("mods/workspace-chrome/chevron-right.svg").size(11)));
@@ -431,8 +435,8 @@ export default class Agents extends View {
       return h_flex()
         .id(g.id)
         .px(8)
-        .pt(8)
-        .h(30)
+        .h(compactHeaders ? compactGroupHeight : 30)
+        .when(!compactHeaders, el => el.pt(8))
         .flex_none()
         .gap(6)
         .items_center()
@@ -466,9 +470,9 @@ export default class Agents extends View {
         el.child(
           h_flex()
             .px(16)
-            .h(41)
-            .pt(14)
-            .pb(5)
+            .h(compactHeaders ? 29 : 41)
+            .pt(compactHeaders ? 4 : 14)
+            .pb(compactHeaders ? 3 : 5)
             .flex_none()
             .items_center()
             .justify_between()
