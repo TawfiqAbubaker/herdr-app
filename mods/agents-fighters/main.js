@@ -418,7 +418,7 @@ export default class Agents extends View {
       }
       if (g.id === "sec-1") {
         const compactIdle = compactHeaders && hiddenCharacters.carlos;
-        return h_flex().id(g.id).h(compactIdle ? compactGroupHeight : hiddenCharacters.carlos ? 26 : 40)
+        return h_flex().id(g.id).h(compactIdle ? compactGroupHeight : hiddenCharacters.carlos ? 26 : 28)
           .px(8).gap(6).flex_none().items_center()
           .on_mouse_down("right", () => this.openCharacterMenu())
           .text_size(11).text_color(t.dim).cursor_pointer()

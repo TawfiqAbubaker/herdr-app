@@ -17,7 +17,7 @@ export const SMOKE_FRAMES = Array.from({ length: 24 }, (_, i) => {
 export function idleScene(t) {
   const width = 80;
   const height = width / 3;
-  const imageTop = 40 - height; // Keep his ground aligned with the Idle label.
+  const imageTop = 28 - height; // Keep his ground aligned with the Idle label.
   // The approved upward-facing sprite's cigarette ember is at 22.3%, 37.4%.
   const emberX = width * 0.223;
   const emberY = imageTop + height * 0.374;

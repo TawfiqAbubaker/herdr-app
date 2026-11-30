@@ -17,9 +17,23 @@
             "mod": "ufc-chrome"
           },
           "size": {
-            "px": 34
+            "px": 31
           },
           "window_drag": true
+        },
+        {
+          "id": "fight-card",
+          "type": "block",
+          "content": {
+            "mod": "ufc-chrome",
+            "props": {
+              "card": true
+            }
+          },
+          "size": {
+            "px": 340
+          },
+          "hidden": true
         },
         {
           "id": "sidebar-lists",
@@ -100,7 +114,7 @@
                     "width": 1,
                     "color": "#f2ecdca3"
                   },
-                  "radius": 10,
+                  "radius": 0,
                   "gap": 8,
                   "lone": true
                 }
@@ -169,7 +183,7 @@
   },
   "titlebar": "none",
   "traffic_lights": [
-    12,
-    10
+    -200,
+    -200
   ]
 }
