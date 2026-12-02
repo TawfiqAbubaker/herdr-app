@@ -109,7 +109,7 @@ function flag(country) {
 }
 
 export function countryWash(fighterId) {
-  return h_flex().absolute().left(0).top(0).size_full().rounded(8).overflow_hidden()
+  return h_flex().absolute().left(0).top(0).size_full().overflow_hidden()
     .opacity(flagSettings().opacity)
     .children((FIGHTER_COUNTRIES[fighterId] ?? []).map(flag));
 }
