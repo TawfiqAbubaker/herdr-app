@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
-import { h_flex, Switch, SliderState, Slider, SliderTrack, SliderIndicator, SliderThumb } from "gpui-base";
-import { flagSettings, updateFlagSettings } from "./country-wash.js";
+import { h_flex, v_flex, Switch, SliderState, Slider, SliderTrack, SliderIndicator, SliderThumb } from "gpui-base";
+import { FLAG_STYLES, flagSettings, updateFlagSettings } from "./country-wash.js";
 
 export function initFlagControls(view) {
   view.flagSlider = SliderState.new({ min: 0, max: 100, step: 1, value: Math.round(flagSettings().opacity * 100) });
@@ -22,7 +22,7 @@ export function flagControls(view, t) {
         .range_style(fill => fill.rounded(2).bg(t.accent))
         .child(SliderThumb.new(view.flagSlider).id("fighter-flag-opacity-thumb")
           .size(12).ml(-6).mt(-4).rounded(6).bg(t.foreground))));
-  return h_flex().id("fighter-flag-controls").h(38).gap(8).flex_none().items_center()
+  const opacityControls = h_flex().id("fighter-flag-opacity-controls").h(32).gap(8).flex_none().items_center()
     .child(Switch.new("fighter-flags-enabled").checked(flags.enabled)
       .accessibility_label("Flag backgrounds for all spaces")
       .w(28).h(16).flex_none().rounded_full().p(2).flex().items_center()
@@ -35,4 +35,13 @@ export function flagControls(view, t) {
       .tooltip("Flag opacity · applies to every space")
       .child(slider))
     .child(div().w(30).flex_none().text_right().text_size(11).text_color(t.dim).child(`${percentage}%`));
+  return v_flex().id("fighter-flag-controls").flex_none().gap(2)
+    .child(opacityControls)
+    .child(h_flex().gap(5).children(FLAG_STYLES.map(({ id, label }) => {
+      const selected = flags.style === id;
+      return div().id(`fighter-flag-style-${id}`).h(24).px(8).flex().items_center()
+        .rounded(5).cursor_pointer().text_size(11).text_color(selected ? t.foreground : t.muted)
+        .when(selected, el => el.bg(t.selected)).hover(el => el.bg(t.hover))
+        .on_click(() => updateFlagSettings({ style: id })).child(label);
+    })));
 }

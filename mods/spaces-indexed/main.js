@@ -82,7 +82,7 @@ function spaceMark(space, t, mode, rail = false) {
 function railNumber(shortcut, space, t, ufc) {
   return h_flex().absolute().left(0).top(0).size(15).rounded_full().border_1()
     .border_color(t.chrome).bg(t.selected).items_center().justify_center()
-    .text_size(10).line_height("12px").font_bold()
+    .text_size(10).line_height("12px").font_medium()
     .text_color(ufc && space.active ? "#F5C542" : t.foreground).child(String(shortcut));
 }
 
@@ -413,7 +413,8 @@ export default class Spaces extends View {
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed, marks) {
     const rows = this.ordered();
-    const draw = (r) => (collapsed ? this.compact(r, t, marks) : this.row(r, t, marks));
+    const flags = !collapsed && marks === "ufc" ? flagSettings() : null;
+    const draw = (r) => (collapsed ? this.compact(r, t, marks) : this.row(r, t, marks, flags));
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
       const layout = machines().find(k => k.name === m)?.layout;
@@ -500,11 +501,13 @@ export default class Spaces extends View {
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
   }
 
-  row({ w, i, g, tree, shortcut }, t, marks) {
+  row({ w, i, g, tree, shortcut }, t, marks, flags) {
     const on = w.active;
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
     const ufc = marks === "ufc";
     const fighter = ufc ? (FIGHTERS.find(fighter => fighter.id === this.fighterAssignments[w.id]) ?? FIGHTERS[0]) : null;
+    const showNumber = shortcut !== null && shortcut <= 9 && showCtrlNumbers(this);
+    const showFlag = flags?.enabled && flags.opacity > 0 && fighter && HAS_COUNTRY_WASH.has(fighter.id);
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -515,7 +518,11 @@ export default class Spaces extends View {
       .justify_center()
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
-      .when(fighter && HAS_COUNTRY_WASH.has(fighter.id) && flagSettings().enabled, el => el.child(countryWash(fighter.id)))
+      .when(showFlag && !on, el => el.on_hover((over, cx) => {
+        if (over) this.hoveredFlag = w.id;
+        else if (this.hoveredFlag === w.id) this.hoveredFlag = null;
+        cx.notify();
+      }))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -549,14 +556,22 @@ export default class Spaces extends View {
       .child(
         h_flex()
           .relative()
+          .min_w(0)
           .gap(5)
           .items_center()
-          // Ctrl+1..9 counts only top-level rows, skipping nested worktrees.
-          .when(shortcut !== null && shortcut <= 9 && showCtrlNumbers(this), el => el.child(div().w(14).flex_none().when(ufc, n => n.font_family("Arial").font_weight(900).italic()).text_size(13).text_color(ufc ? (w.active ? "#F5C542" : "#888F9A") : (w.active ? t.foreground : t.dim)).child(String(shortcut))))
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)))
-          .when(Boolean(fighter), el => el.child(image(fighter.icon).size(22).flex_none()))
-          .when(!fighter && !tree, el => el.child(spaceMark(w, t, marks)))
-          .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
+          .when(Boolean(tree), el => el.pl(22))
+          .child(h_flex().relative().flex_none().gap(5).items_center()
+            .when(showFlag, group => group.child(div().absolute().top(-2).bottom(-2).left(showNumber ? -5 : -2).right(-2)
+              .child(countryWash(fighter.id, on ? t.selected : this.hoveredFlag === w.id ? t.hover : t.chrome, flags))))
+            // Ctrl+1..9 counts only top-level rows, skipping nested worktrees.
+            .when(showNumber, group => group.child(div().ml(-2).w(10).flex_none()
+              .when(ufc, number => number.font_family("Arial").font_weight(400).italic())
+              .text_size(13).text_color(ufc ? (on ? "#F5C542" : "#888F9A") : (on ? t.foreground : t.dim))
+              .child(String(shortcut))))
+            .when(Boolean(tree), group => group.child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
+            .when(Boolean(fighter), group => group.child(image(fighter.icon).size(22).flex_none()))
+            .when(!fighter && !tree, group => group.child(spaceMark(w, t, marks))))
+          .child(div().flex_initial().min_w(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
   }

@@ -44,7 +44,7 @@ Session search is not part of this layout.
 
 Each installation uses its own spaces, running terminals, Codex sessions, connected machines, credentials, and saved fighter assignments. Those are not copied by this repository. New spaces receive their own random fighters.
 
-The selected layout, flag enable/opacity preferences, and other saved UI state are local. Flags default to enabled at 3% opacity. Fonts, theme, zoom, and sounds use that installation's settings because `settings.json` is not tracked. Keyboard shortcuts are configured for macOS.
+The selected layout, flag preferences, and other saved UI state are local. Flags default to the Screen style at 6% opacity. Fonts, theme, zoom, and sounds use that installation's settings because `settings.json` is not tracked. Keyboard shortcuts are configured for macOS.
 
 Herdr-generated files, logs, sockets, shipped defaults, and generated type declarations are intentionally ignored. Edit personal mods and layouts, review with `git diff`, then commit and push to share changes.
 
