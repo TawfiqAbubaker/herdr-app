@@ -1,7 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
-import { Button, h_flex, Scrollbar, ScrollHandle } from "gpui-base";
+import { h_flex, Scrollbar, ScrollHandle } from "gpui-base";
 import { checking, closeOverlay, focused, layout, layoutOptions, nextCommand, notify, openOverlay, panes, props, run, settings, shared, spaces, theme, window } from "herdr";
-import { expanded, findNode, navigateSidebar, showSidebarList, sidebarMode, toggleSidebar } from "./sidebar.js";
+import { findNode, navigateSidebar, showSidebarList, toggleSidebar } from "./sidebar.js";
 
 const resizeDirections = new Map([
   ["h", "left"], ["j", "down"], ["k", "up"], ["l", "right"],
@@ -154,12 +154,11 @@ export default class Tabs extends View {
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
     };
     const root = layout(), sidebar = findNode(root, "sidebar"), w = window();
-    const sidebarLabel = sidebar?.hidden || !expanded(sidebar?.size?.px) ? "Show sidebar"
-      : sidebarMode() === "hide" ? "Hide sidebar" : "Fold sidebar to rail";
+    const tabInset = 14;
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
-      ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
-      : 10;
+      ? Math.max(tabInset, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
+      : tabInset;
     const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     this.syncPanel(space, panel, body, enabled);
@@ -184,10 +183,6 @@ export default class Tabs extends View {
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
-      .when(Boolean(sidebar), el => el.child(Button.new("toggle-sidebar").size(26).flex_none().flex().items_center().justify_center().rounded(6)
-        .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).focus(s => s.bg(t.selected))
-        .accessibility_label(sidebarLabel).tooltip(sidebarLabel).on_mouse_down("left", stop)
-        .on_click(() => toggleSidebar()).child(svg("mods/workspace-chrome/sidebar.svg").size(15))))
       .child(tabStrip)
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .child(h_flex().id("codex-search").h(26).px(8).gap(5).flex_none().items_center().rounded(6)
