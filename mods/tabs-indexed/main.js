@@ -1,10 +1,20 @@
 import { View, div, svg, image } from "gpui-kit";
 import { Button, h_flex, Scrollbar, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, layoutOptions, settings, nextCommand } from "herdr";
+import { checking, closeOverlay, focused, layout, layoutOptions, nextCommand, notify, openOverlay, panes, props, run, settings, shared, spaces, theme, window } from "herdr";
 import { expanded, findNode, navigateSidebar, showSidebarList, sidebarMode, toggleSidebar } from "./sidebar.js";
+
+const resizeDirections = new Map([
+  ["h", "left"], ["j", "down"], ["k", "up"], ["l", "right"],
+  ["left", "left"], ["down", "down"], ["up", "up"], ["right", "right"],
+]);
 
 export default class Tabs extends View {
   init(_props, cx) {
+    if (props()?.resizePane) {
+      this.resizeFocus = cx.focus_handle();
+      if (!checking()) this.resizeFocus.focus();
+      return;
+    }
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
@@ -19,6 +29,7 @@ export default class Tabs extends View {
           case "show-agents": showSidebarList("agents"); continue;
           case "sidebar-next": navigateSidebar("next"); continue;
           case "sidebar-prev": navigateSidebar("prev"); continue;
+          case "resize-panes": this.openResizeMode(); continue;
         }
         if (command !== "confirm-close") continue;
         const space = spaces().find((s) => s.active);
@@ -39,6 +50,38 @@ export default class Tabs extends View {
         });
       }
     });
+  }
+
+  openResizeMode() {
+    const active = focused();
+    if (!active?.pane) return;
+    const tabPanes = panes().filter((pane) => pane.tab === active.tab);
+    if (tabPanes.length < 2 || tabPanes.some((pane) => pane.zoomed)) {
+      notify({ title: "Show two or more split panes to resize them" });
+      return;
+    }
+    openOverlay({
+      mod: "tabs-indexed",
+      kind: "popup",
+      width: 300,
+      at: { x: 16, y: 36 },
+      props: { resizePane: active.pane },
+    });
+  }
+
+  renderResizeMode(t) {
+    const { resizePane, overlay } = props();
+    return div().id("pane-resize-mode").px(10).py(8).text_size(12).text_color(t.foreground)
+      .track_focus(this.resizeFocus)
+      .on_key_down((event, cx) => {
+        const direction = resizeDirections.get(event.key);
+        if (event.key === "enter" || event.key === "escape") closeOverlay(overlay);
+        else if (direction && event.keystroke === event.key) run("pane.resize", { pane: resizePane, direction });
+        else return;
+        cx.stop_propagation();
+      })
+      .child(div().font_medium().child("Resize panes"))
+      .child(div().text_color(t.muted).child("H/J/K/L or arrows · Enter or Esc to exit"));
   }
 
   // The side panel is remembered per space: switching shows that space's choice
@@ -71,6 +114,7 @@ export default class Tabs extends View {
 
   render() {
     const t = theme();
+    if (this.resizeFocus) return this.renderResizeMode(t);
     const joined = layoutOptions().joined_tabs === true;
     const space = spaces().find(p => p.active);
     const shown = space?.tabs ?? [];

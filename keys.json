@@ -68,8 +68,7 @@
     "cmd-k": "space.prev",
     "cmd-shift-r": "space.rename",
     "cmd-l": "tab.prev",
-    "cmd-g": "mod.open:picker",
-    "cmd-r": "tab.next"
+    "cmd-g": "mod.open:picker"
   },
   "terminal": {
     "cmd-f": "terminal.search",
@@ -84,6 +83,7 @@
     "cmd-backspace": "send:\u0015"
   },
   "layout:UFCisco": {
+    "cmd-r": "tabs-indexed.resize-panes",
     "cmd-b": "tabs-indexed.toggle-sidebar-hidden",
     "cmd-shift-b": "tabs-indexed.toggle-sidebar-rail",
     "cmd-shift-s": "tabs-indexed.show-spaces",
