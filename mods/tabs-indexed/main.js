@@ -128,15 +128,14 @@ export default class Tabs extends View {
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
+    const foot = side => svg(`mods/sheet-tabs/foot-${side}.svg`).size(9).absolute().bottom(0).text_color(t.background);
     const item = (c, i) => {
       const program = panes().find(p => p.tab === c.id && p.program?.agent)?.program ?? panes().find(p => p.tab === c.id)?.program;
       const name = /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name;
       const label = c.named ? `${c.index} · ${name}` : name;
       const attached = joined && c.active;
-      return h_flex().id(`tab-${c.id}`).h(joined ? 28 : 24).px(10).gap(7).items_center().flex_none().text_size(12.8)
-        // A rename or status dot on this or an earlier tab can push the active one out.
-        .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
-        .when(attached, el => el.bg(t.background).font_medium())
+      const tab = h_flex().id(`tab-${c.id}`).h(joined ? 28 : 24).px(10).gap(7).items_center().flex_none().text_size(12.8)
+        .when(attached, el => el.rounded_t(9).bg(t.background).font_medium())
         .when(!attached, el => el.border(1).border_color(c.active ? t.border : t.chrome)
           .bg(c.active ? t.raised : t.chrome).hover(s => s.bg(t.hover)))
         .text_color(c.active ? t.foreground : t.muted)
@@ -152,6 +151,12 @@ export default class Tabs extends View {
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
+      const slot = attached
+        ? h_flex().id(`tab-slot-${c.id}`).relative().h(28).px(9).flex_none().child(tab)
+          .child(foot("left").left(0)).child(foot("right").right(0))
+        : tab;
+      // A rename or status dot on this or an earlier tab can push the active one out.
+      return slot.when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }));
     };
     const root = layout(), sidebar = findNode(root, "sidebar"), w = window();
     const tabInset = 14;

@@ -97,6 +97,9 @@
           "work-body": {
             "background": "chrome",
             "padding": 0
+          },
+          "pane-bottom-gap": {
+            "hidden": false
           }
         }
       }
@@ -227,75 +230,99 @@
           "window_drag": true
         },
         {
-          "id": "work-body",
+          "id": "pane-area",
           "type": "row",
+          "resizable": false,
           "children": [
             {
-              "id": "main",
-              "type": "block",
-              "content": {
-                "tab": "active",
-                "pane": {
-                  "header": {
-                    "content": {
-                      "mod": "pane"
-                    },
-                    "reveal": "always",
-                    "height": 24,
-                    "position": "top"
-                  },
-                  "background": "background",
-                  "border": {
-                    "width": 1,
-                    "color": "border"
-                  },
-                  "focus": {
-                    "width": 1,
-                    "color": "#f2ead257"
-                  },
-                  "focus_lone": false,
-                  "radius": 0,
-                  "gap": 8,
-                  "lone": true
-                }
-              }
-            },
-            {
-              "id": "panel",
-              "type": "column",
+              "id": "work-body",
+              "type": "row",
               "children": [
                 {
-                  "id": "panel-body",
-                  "type": "stack",
+                  "id": "main",
+                  "type": "block",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "header": {
+                        "content": {
+                          "mod": "pane"
+                        },
+                        "reveal": "always",
+                        "height": 24,
+                        "position": "top"
+                      },
+                      "background": "background",
+                      "border": {
+                        "width": 1,
+                        "color": "border"
+                      },
+                      "focus": {
+                        "width": 1,
+                        "color": "#f2ead257"
+                      },
+                      "focus_lone": false,
+                      "radius": 0,
+                      "gap": 8,
+                      "lone": true
+                    }
+                  }
+                },
+                {
+                  "id": "panel",
+                  "type": "column",
                   "children": [
                     {
-                      "id": "files",
-                      "type": "block",
-                      "content": {
-                        "mod": "files"
-                      }
-                    },
-                    {
-                      "id": "changes",
-                      "type": "block",
-                      "content": {
-                        "mod": "changes"
-                      }
+                      "id": "panel-body",
+                      "type": "stack",
+                      "children": [
+                        {
+                          "id": "files",
+                          "type": "block",
+                          "content": {
+                            "mod": "files"
+                          }
+                        },
+                        {
+                          "id": "changes",
+                          "type": "block",
+                          "content": {
+                            "mod": "changes"
+                          }
+                        }
+                      ],
+                      "active": "files"
                     }
                   ],
-                  "active": "files"
+                  "size": {
+                    "px": 368
+                  },
+                  "min": 280,
+                  "max": 900,
+                  "hidden": true
                 }
               ],
+              "padding": [8, 0],
+              "gap": 8
+            },
+            {
+              "id": "pane-right-gap",
+              "type": "row",
               "size": {
-                "px": 368
+                "px": 6
               },
-              "min": 280,
-              "max": 900,
-              "hidden": true
+              "children": []
             }
-          ],
-          "padding": [8, 0],
-          "gap": 8
+          ]
+        },
+        {
+          "id": "pane-bottom-gap",
+          "type": "row",
+          "size": {
+            "px": 8
+          },
+          "hidden": true,
+          "children": []
         },
         {
           "id": "status",
