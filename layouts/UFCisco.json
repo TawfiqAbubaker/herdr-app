@@ -6,6 +6,19 @@
   },
   "type": "row",
   "options": {
+    "ufc_mode": {
+      "kind": "switch",
+      "label": "UFC mode",
+      "description": "Show UFC branding, events, and characters. Off uses Herdr branding and Color space marks.",
+      "default": true,
+      "set": {
+        "off": {
+          "fight-card": {
+            "hidden": true
+          }
+        }
+      }
+    },
     "pane_gaps": {
       "kind": "choice",
       "label": "Pane gaps",
@@ -107,7 +120,7 @@
     "space_marks": {
       "kind": "choice",
       "label": "Space marks",
-      "description": "How spaces are marked in the sidebar.",
+      "description": "How spaces are marked in the sidebar while UFC mode is on.",
       "default": "ufc",
       "choices": [
         {
@@ -238,7 +251,7 @@
                   },
                   "focus": {
                     "width": 1,
-                    "color": "#f2ecdca3"
+                    "color": "#f2ead257"
                   },
                   "focus_lone": false,
                   "radius": 0,

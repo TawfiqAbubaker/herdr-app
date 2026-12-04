@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, run, props, window, updates, layout, checking, shared, setShared } from "herdr";
+import { appHome, checking, layout, layoutOptions, notify, props, readTextFile, run, setShared, shared, theme, updates, window, writeTextFile } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -13,7 +13,7 @@ function find(node, id) {
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
-const ufcEnabled = () => shared("ufc.enabled") !== false;
+const ufcEnabled = () => (layoutOptions().ufc_mode ?? shared("ufc.enabled")) !== false;
 
 // The next UFC card, from ESPN's public (unofficial, keyless) schedule. Its calendar
 // covers one year and starts each event at the main card.
@@ -142,8 +142,9 @@ export default class WorkspaceChrome extends View {
   init(props, cx) {
     this.fetched = 0;
     this.tried = 0;
+    this.wasEnabled = ufcEnabled();
     if (props?.footer || checking()) return;
-    if (!props?.card && ufcEnabled()) this.refresh(cx);
+    if (!props?.card && this.wasEnabled) this.refresh(cx);
     // Rolls over to the next card, shows "Live now", keeps a live card's results
     // fresh, and retries a failed fetch.
     cx.timer.every(60e3, cx => {
@@ -201,6 +202,21 @@ export default class WorkspaceChrome extends View {
 
   toggleBrand(cx) {
     const enabled = ufcEnabled();
+    if (typeof layoutOptions().ufc_mode === "boolean") {
+      if (this.savingBrand) return;
+      this.savingBrand = true;
+      const name = shared("layout");
+      cx.spawn(async () => {
+        try {
+          await this.saveBrand(name, !enabled);
+        } catch (error) {
+          notify({ title: "Could not change UFC mode", body: String(error?.message ?? error), level: "error" });
+        } finally {
+          this.savingBrand = false;
+        }
+      });
+      return;
+    }
     const card = find(layout(), CARD);
     setShared("ufc.enabled", !enabled);
     if (enabled) {
@@ -210,8 +226,26 @@ export default class WorkspaceChrome extends View {
       if (card?.hidden && !narrow() && shared("ufc.card-was-open") && this.next()) {
         toggleCard(this.next());
       }
-      if (Date.now() - this.fetched > REFRESH && Date.now() - this.tried > RETRY) {
-        this.refresh(cx);
+    }
+  }
+
+  async saveBrand(name, enabled) {
+    const path = `${appHome()}/settings.json`;
+    const object = (value) => value && typeof value === "object" && !Array.isArray(value);
+    for (let attempt = 0; ; attempt++) {
+      const raw = await readTextFile(path);
+      const settings = JSON.parse(raw ?? "{}");
+      if (!object(settings) || (settings.layouts !== undefined && !object(settings.layouts))) {
+        throw new Error("Invalid layout settings");
+      }
+      const previous = settings.layouts?.[name];
+      if (previous !== undefined && !object(previous)) throw new Error("Invalid settings for this layout");
+      settings.layouts = { ...settings.layouts, [name]: { ...previous, ufc_mode: enabled } };
+      try {
+        await writeTextFile(path, JSON.stringify(settings, null, 2) + "\n", raw);
+        return;
+      } catch (error) {
+        if (attempt === 2) throw error;
       }
     }
   }
@@ -286,7 +320,7 @@ export default class WorkspaceChrome extends View {
       .child(list);
   }
 
-  render() {
+  render(cx) {
     const t = theme();
     if (props()?.card) return this.fightCard(t);
     const collapsed = narrow();
@@ -304,6 +338,10 @@ export default class WorkspaceChrome extends View {
         .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })));
     }
     const ufc = ufcEnabled();
+    if (ufc && !this.wasEnabled && !checking() && Date.now() - this.fetched > REFRESH && Date.now() - this.tried > RETRY) {
+      this.refresh(cx);
+    }
+    this.wasEnabled = ufc;
     const trafficLights = window()?.platform === "macos" && !window()?.fullscreen && (layout()?.traffic_lights?.[0] ?? 12) >= 0;
     return h_flex().size_full().bg(t.chrome).gap(4).items_center().text_size(13.5)
       .when(collapsed, el => el.justify_center())

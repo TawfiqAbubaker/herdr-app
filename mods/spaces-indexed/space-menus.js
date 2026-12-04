@@ -5,7 +5,8 @@ import { FIGHTERS } from "./fighters.js";
 import { initFlagControls, flagControls } from "./flag-controls.js";
 
 function menuItems(view) {
-  const fighters = shared("ufc.enabled") !== false && (layoutOptions().space_marks ?? "ufc") === "ufc";
+  const options = layoutOptions();
+  const fighters = (options.ufc_mode ?? shared("ufc.enabled")) !== false && (options.space_marks ?? "ufc") === "ufc";
   return [
     ...(fighters ? [{ label: "Choose fighter…", icon: "square", picker: true }] : []),
     { label: "Rename", icon: "square-pen", command: "space.rename", args: { id: view.spaceId } },

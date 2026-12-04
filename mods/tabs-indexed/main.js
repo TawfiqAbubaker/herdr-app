@@ -1,7 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { Button, h_flex, Scrollbar, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, layoutOptions, settings, nextCommand } from "herdr";
-import { expanded, findNode, sidebarMode, toggleSidebar } from "./sidebar.js";
+import { expanded, findNode, navigateSidebar, showSidebarList, sidebarMode, toggleSidebar } from "./sidebar.js";
 
 export default class Tabs extends View {
   init(_props, cx) {
@@ -15,6 +15,10 @@ export default class Tabs extends View {
           case "toggle-sidebar": toggleSidebar(); continue;
           case "toggle-sidebar-hidden": toggleSidebar("hide"); continue;
           case "toggle-sidebar-rail": toggleSidebar("rail"); continue;
+          case "show-spaces": showSidebarList("spaces"); continue;
+          case "show-agents": showSidebarList("agents"); continue;
+          case "sidebar-next": navigateSidebar("next"); continue;
+          case "sidebar-prev": navigateSidebar("prev"); continue;
         }
         if (command !== "confirm-close") continue;
         const space = spaces().find((s) => s.active);

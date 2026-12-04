@@ -36,6 +36,37 @@ export function findNode(node, id) {
   return null;
 }
 
+function expandSidebar(sidebar, width) {
+  const remembered = shared(sidebarWidthKey());
+  resizeSidebar(expanded(width) ? width : expanded(remembered) ? remembered : DEFAULT_SIDEBAR_WIDTH);
+  if (sidebar.hidden) showSidebar();
+}
+
+export function showSidebarList(id) {
+  const root = layout();
+  const sidebar = findNode(root, SIDEBAR.id);
+  const selected = findNode(sidebar, id);
+  const other = findNode(sidebar, id === "agents" ? "spaces" : "agents");
+  if (!selected || !other) return;
+  const width = sidebar.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
+  if (sidebar.hidden || !expanded(width)) {
+    rememberWidth(root, sidebar);
+    expandSidebar(sidebar, width);
+  } else if (!selected.hidden && other.hidden) {
+    run("layout.show", { id: other.id });
+    return;
+  }
+  if (selected.hidden) run("layout.show", { id });
+  if (!other.hidden) run("layout.hide", { id: other.id });
+}
+
+export function navigateSidebar(direction) {
+  const sidebar = findNode(layout(), SIDEBAR.id);
+  const agentsOnly = sidebar && !sidebar.hidden
+    && findNode(sidebar, "spaces")?.hidden && !findNode(sidebar, "agents")?.hidden;
+  run(agentsOnly ? `agents-fighters.focus-${direction}` : `space.${direction}`);
+}
+
 export function toggleSidebar(mode) {
   const root = layout();
   const sidebar = findNode(root, SIDEBAR.id);
@@ -47,9 +78,7 @@ export function toggleSidebar(mode) {
 
   const target = mode ?? sidebarMode();
   if (current === target || (!mode && current !== "expanded")) {
-    const remembered = shared(sidebarWidthKey());
-    resizeSidebar(expanded(width) ? width : expanded(remembered) ? remembered : DEFAULT_SIDEBAR_WIDTH);
-    if (sidebar.hidden) showSidebar();
+    expandSidebar(sidebar, width);
   } else if (target === "hide") {
     hideSidebar();
   } else {

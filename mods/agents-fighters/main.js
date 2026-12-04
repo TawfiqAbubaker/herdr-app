@@ -3,8 +3,8 @@
 import { View, div, image, svg } from "gpui-kit";
 import { idleScene } from "./idle-scene.js";
 import { workingScene } from "./working-scene.js";
-import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, layout } from "herdr";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, layout, layoutOptions, nextCommand } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -51,6 +51,7 @@ const SORTS = [
   { id: "grouped", label: "Grouped by space", icon: "layers" },
 ];
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
+const ufcEnabled = () => (layoutOptions().ufc_mode ?? shared("ufc.enabled")) !== false;
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 
@@ -72,12 +73,41 @@ export default class Agents extends View {
   init(_props, cx) {
     if (props()?.sortMenu || props()?.characterMenu) return;
     this.folded = new Set();
+    this.scroll = ScrollHandle.new();
+    this.visibleAgents = [];
     // Each agent's last state and when it changed (ms), kept across restarts.
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
     this.pendingPins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => cx.notify());
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const command = await nextCommand();
+        if (command === "focus-next") this.moveFocus(1, cx);
+        if (command === "focus-prev") this.moveFocus(-1, cx);
+      }
+    });
+  }
+
+  moveFocus(step, cx) {
+    const address = focused()?.terminal;
+    const current = this.visibleAgents.findIndex((a) => a.address === address);
+    const next = current < 0 ? (step > 0 ? 0 : this.visibleAgents.length - 1) : current + step;
+    const target = this.visibleAgents.at(next === this.visibleAgents.length ? 0 : next);
+    if (!target) return;
+
+    // Focusing a Done agent marks it seen. Hold its place while stepping through the list.
+    this.browseOrder ??= this.priorityOrder;
+    this.browseTimer?.cancel();
+    this.browseTimer = cx.timer.after(1200, (cx) => {
+      this.browseOrder = null;
+      this.browseTimer = null;
+      cx.notify();
+    });
+    this.scroll.scroll_to_item(target.index);
+    run("pane.focus", { pane: target.pane });
+    cx.notify();
   }
 
   // Stamps agents whose state changed. Done and idle count as one: looking at a
@@ -139,7 +169,7 @@ export default class Agents extends View {
   }
 
   openCharacterMenu() {
-    if (shared("ufc.enabled") === false) return;
+    if (!ufcEnabled()) return;
     openOverlay({ mod: "agents-fighters", kind: "popup", width: 180, height: 90, props: { characterMenu: true } });
   }
 
@@ -225,7 +255,7 @@ export default class Agents extends View {
     const t = theme();
     if (props()?.sortMenu) return this.sortMenu(t);
     if (props()?.characterMenu) return this.characterMenu(t);
-    const hiddenCharacters = shared("ufc.enabled") === false
+    const hiddenCharacters = !ufcEnabled()
       ? { dc: true, carlos: true }
       : { dc: true, ...(shared("agents.hidden-characters") ?? {}) };
     const compactHeaders = hiddenCharacters.dc;
@@ -233,6 +263,7 @@ export default class Agents extends View {
     const collapsed = narrow();
     const sort = sortOf();
     let list = agents();
+    const agentsByAddress = new Map(list.map((a) => [a.address, a]));
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
     this.migratePins(all);
@@ -247,8 +278,13 @@ export default class Agents extends View {
     for (const a of list) tabCounts.set(a.tab, (tabCounts.get(a.tab) ?? 0) + 1);
     const byPriority = sort.id === "priority";
     const urgency = new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...this.tree(all, a.address).map((s) => RANK[kidStatus(s.t, this.listed)] ?? 0))]));
-    const rankOf = (a) => urgency.get(a.address);
-    if (byPriority) list = [...list].sort((x, y) => rankOf(y) - rankOf(x) || this.since(y) - this.since(x) || y.seq - x.seq);
+    const browseOrder = byPriority ? this.browseOrder : null;
+    const rankOf = (a) => browseOrder?.get(a.address)?.rank ?? urgency.get(a.address);
+    const orderOf = (a) => browseOrder?.get(a.address)?.index ?? Number.MAX_SAFE_INTEGER;
+    if (byPriority) list = [...list].sort((x, y) => rankOf(y) - rankOf(x)
+      || orderOf(x) - orderOf(y)
+      || this.since(y) - this.since(x) || y.seq - x.seq);
+    this.priorityOrder = byPriority ? new Map(list.map((a, index) => [a.address, { index, rank: rankOf(a) }])) : null;
     const pinned = list.filter((a) => a.pinned);
     const rest = list.filter((a) => !a.pinned);
     list = [...pinned, ...rest];
@@ -256,9 +292,9 @@ export default class Agents extends View {
 
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
-      const r = row(a, i, subs);
+      const r = { element: row(a, i, subs), agent: a };
       if (this.folded.has(a.address)) return [r];
-      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
+      return [r, ...subs.map((s) => ({ element: this.subRow(t, s, shown, byPriority), agent: agentsByAddress.get(s.t.address) }))];
     };
 
     // The fold chevron; folded, the count too, colored by the most urgent one.
@@ -444,7 +480,13 @@ export default class Agents extends View {
     };
     const rows = collapsed
       ? list.flatMap(withKids)
-      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
+      : groups.flatMap((g) => [{ element: header(g) }, ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
+    const seenAgents = new Set();
+    this.visibleAgents = rows.flatMap(({ agent }, index) => {
+      if (!agent?.pane || seenAgents.has(agent.address)) return [];
+      seenAgents.add(agent.address);
+      return [{ address: agent.address, pane: agent.pane, index }];
+    });
 
     return v_flex()
       .size_full()
@@ -481,7 +523,8 @@ export default class Agents extends View {
         el.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
       )
       // Extend the scroll viewport upward so DC fits without clipping his head.
-      .child(v_flex().id("ag-list").flex_1().min_h(0).when(byPriority && !collapsed && !hiddenCharacters.dc && groups[0]?.id === "sec-2", el => el.mt(-12)).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("hover").children(rows))
+      .child(v_flex().id("ag-list").flex_1().min_h(0).when(byPriority && !collapsed && !hiddenCharacters.dc && groups[0]?.id === "sec-2", el => el.mt(-12)).px(collapsed ? 0 : 8)
+        .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll).children(rows.map((r) => r.element)))
       .when(collapsed, (el) =>
         el.child(
           h_flex()

@@ -592,8 +592,9 @@ export default class Spaces extends View {
     const collapsed = narrow();
     const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
-    const choice = layoutOptions().space_marks ?? "ufc";
-    const marks = choice === "ufc" && shared("ufc.enabled") === false ? "letter" : choice;
+    const options = layoutOptions();
+    const ufc = (options.ufc_mode ?? shared("ufc.enabled")) !== false;
+    const marks = ufc ? options.space_marks ?? "ufc" : "color";
     if (marks === "ufc") {
       const fighters = assignFighters(sp, shared("space.fighters"));
       this.fighterAssignments = fighters.assignments;

@@ -86,6 +86,10 @@
   "layout:UFCisco": {
     "cmd-b": "tabs-indexed.toggle-sidebar-hidden",
     "cmd-shift-b": "tabs-indexed.toggle-sidebar-rail",
+    "cmd-shift-s": "tabs-indexed.show-spaces",
+    "cmd-shift-a": "tabs-indexed.show-agents",
+    "cmd-j": "tabs-indexed.sidebar-next",
+    "cmd-k": "tabs-indexed.sidebar-prev",
     "cmd-w": "tabs-indexed.confirm-close",
     "ctrl-1": "spaces-indexed.top-space-1",
     "ctrl-2": "spaces-indexed.top-space-2",
