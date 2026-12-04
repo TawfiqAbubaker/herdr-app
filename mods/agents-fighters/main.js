@@ -148,6 +148,7 @@ export default class Agents extends View {
   }
 
   openCharacterMenu() {
+    if (shared("ufc.enabled") === false) return;
     openOverlay({ mod: "agents-fighters", kind: "popup", width: 180, height: 90, props: { characterMenu: true } });
   }
 
@@ -233,7 +234,9 @@ export default class Agents extends View {
     const t = theme();
     if (props()?.sortMenu) return this.sortMenu(t);
     if (props()?.characterMenu) return this.characterMenu(t);
-    const hiddenCharacters = { dc: true, ...(shared("agents.hidden-characters") ?? {}) };
+    const hiddenCharacters = shared("ufc.enabled") === false
+      ? { dc: true, carlos: true }
+      : { dc: true, ...(shared("agents.hidden-characters") ?? {}) };
     const compactHeaders = hiddenCharacters.dc;
     const compactGroupHeight = 22;
     const collapsed = narrow();

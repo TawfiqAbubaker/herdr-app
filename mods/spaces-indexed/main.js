@@ -9,7 +9,7 @@ import { initCtrlNumbers, syncCtrlNumbers, showCtrlNumbers } from "./ctrl-number
 import { HAS_COUNTRY_WASH, countryWash, flagSettings } from "./country-wash.js";
 import { initSpaceMenu, renderSpaceMenu } from "./space-menus.js";
 import { v_flex, h_flex } from "gpui-base";
-import { props, spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, nextCommand } from "herdr";
+import { checking, props, spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, nextCommand } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -37,11 +37,34 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
 // for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 60000;
+const GIT_CACHE = "space-git.v1";
+const GIT_CACHE_AGE = 24 * 60 * 60 * 1000;
+const GIT_CACHE_LIMIT = 128;
+
+function loadGitCache(now) {
+  try {
+    const rows = JSON.parse(localStorage.getItem(GIT_CACHE) ?? "[]");
+    return new Map(rows.filter(([key, entry]) => typeof key === "string"
+      && entry?.info?.repo && Number.isFinite(entry.at) && now - entry.at < GIT_CACHE_AGE));
+  } catch {
+    return new Map();
+  }
+}
 
 // What a stored color name looks like on an avatar (the same in every mod
 // that draws space avatars): one strong color per hue, light and dark alike.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
+
+const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
+function spaceAvatar(space, t) {
+  const color = shared("space.colors")?.[space.id] ?? "ansi6";
+  const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+  const name = space.name;
+  const label = EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
+  return h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center()
+    .text_size(10.5).font_bold().text_color("#ffffff").child(label);
+}
 
 // A space speaks up only when something in it needs you.
 export function glyph(status) {
@@ -60,10 +83,15 @@ export default class Spaces extends View {
       return;
     }
     initCtrlNumbers(this, cx);
-    this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
-    this.checked = {}; // where() -> when it was last looked at
+    // Start with the last successful git facts so switching back to this layout
+    // can draw its worktree groups before the remote checks finish.
+    this.gitCache = loadGitCache(Date.now());
+    this.git = Object.fromEntries([...this.gitCache].map(([key, { info }]) => [key, info]));
+    this.checked = Object.fromEntries([...this.gitCache].map(([key, { at }]) => [key, at]));
+    this.restoreWatches = new Set([...this.gitCache.keys()].filter(key => JSON.parse(key)[0] === null));
     this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
     this.pending = new Set(); // where()s to look at next
+    this.scanning = new Set(); // where()s already being checked in this batch
     this.busy = {}; // pane -> an agent working or a program in front of its shell
     this.ready = {}; // machine -> its layout was readable at the last look
     this.at = {}; // space -> its where() at the last look
@@ -112,6 +140,11 @@ export default class Spaces extends View {
     const sp = spaces();
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const due = this.due(now, sp, panes());
+    if (this.restoreWatches.size) {
+      for (const key of Object.values(this.at)) {
+        if (this.restoreWatches.delete(key) && this.git[key]) this.watch(JSON.parse(this.git[key].repo)[1], cx);
+      }
+    }
     if (due.size) this.refreshGit(due, cx);
     if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now)) cx.notify();
   }
@@ -147,7 +180,7 @@ export default class Spaces extends View {
         if (asks && !this.folded.has(JSON.parse(k)[0]) && now - (this.checked[k] ?? 0) > FALLBACK) due.add(k);
       }
     }
-    return due;
+    return new Set([...due].filter(key => !this.scanning.has(key)));
   }
 
   // `key` and the other places in its repo (a commit there moves their ahead/behind).
@@ -219,13 +252,26 @@ export default class Spaces extends View {
       while (this.pending.size) {
         const keys = [...this.pending];
         this.pending.clear();
+        this.scanning = new Set(keys);
         await Promise.all(keys.map((key) => this.check(key, cx)));
+        this.scanning.clear();
+        this.saveGitCache();
       }
       const used = new Set(Object.values(this.git).filter(Boolean).map((g) => JSON.parse(g.repo)).filter(([on]) => !on).map(([, repo]) => repo));
       for (const repo of this.watching) if (!used.has(repo)) this.watching.delete(repo);
       this.refreshing = false;
       cx.notify();
     });
+  }
+
+  saveGitCache() {
+    if (checking()) return;
+    const now = Date.now();
+    const entries = [...this.gitCache].filter(([, entry]) => now - entry.at < GIT_CACHE_AGE)
+      .sort((a, b) => b[1].at - a[1].at).slice(0, GIT_CACHE_LIMIT);
+    this.gitCache = new Map(entries);
+    const serialized = JSON.stringify(entries);
+    if (serialized !== localStorage.getItem(GIT_CACHE)) localStorage.setItem(GIT_CACHE, serialized);
   }
 
   // One place's git: branch, ahead/behind, its repo.
@@ -242,8 +288,13 @@ export default class Spaces extends View {
       ]);
       if (r.code !== 0 || common.code !== 0) {
         // Only git's own "no" is remembered as no repo; anything else is asked again.
-        if (!/not a git repository/i.test(r.code !== 0 ? r.stderr : common.stderr)) this.unsure.add(key);
-        this.git[key] = null;
+        if (/not a git repository/i.test(r.code !== 0 ? r.stderr : common.stderr)) {
+          this.git[key] = null;
+          this.gitCache.delete(key);
+        } else {
+          this.git[key] ??= null;
+          this.unsure.add(key);
+        }
         return;
       }
       const top = r.stdout.replace(/\n$/, ""), repo = common.stdout.replace(/\n$/, "");
@@ -263,6 +314,7 @@ export default class Spaces extends View {
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
       const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked };
       this.git[key] = info;
+      this.gitCache.set(key, { info, at: this.checked[key] });
       if (!on) this.watch(repo, cx);
     } catch {
       // Couldn't ask (the machine is away): keep what it showed, look again later.
@@ -339,9 +391,9 @@ export default class Spaces extends View {
   }
 
   // The rows, under a header per machine once one isn't this computer.
-  grouped(t, collapsed) {
+  grouped(t, collapsed, ufc) {
     const rows = this.ordered();
-    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
+    const draw = (r) => (collapsed ? this.compact(r, t, ufc) : this.row(r, t, ufc));
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
       const layout = machines().find(k => k.name === m)?.layout;
@@ -428,24 +480,21 @@ export default class Spaces extends View {
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
   }
 
-  row({ w, i, g, tree, shortcut }, t) {
+  row({ w, i, g, tree, shortcut }, t, ufc) {
     const on = w.active;
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
-    const colors = shared("space.colors") ?? {};
-    const color = colors[w.id] ?? "ansi6";
-    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
-    const fighter = FIGHTERS.find(fighter => fighter.id === this.fighterAssignments[w.id]) ?? FIGHTERS[0];
+    const fighter = ufc ? (FIGHTERS.find(fighter => fighter.id === this.fighterAssignments[w.id]) ?? FIGHTERS[0]) : null;
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
-      .tooltip(`${w.name} · ${fighter.name}`)
+      .tooltip(fighter ? `${w.name} · ${fighter.name}` : w.name)
       .px(8)
       .h(rowHeight({ tree }))
       .flex_none()
       .justify_center()
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
-      .when(HAS_COUNTRY_WASH.has(fighter.id) && flagSettings().enabled, el => el.child(countryWash(fighter.id)))
+      .when(fighter && HAS_COUNTRY_WASH.has(fighter.id) && flagSettings().enabled, el => el.child(countryWash(fighter.id)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -482,19 +531,20 @@ export default class Spaces extends View {
           .gap(5)
           .items_center()
           // Ctrl+1..9 counts only top-level rows, skipping nested worktrees.
-          .when(shortcut !== null && shortcut <= 9 && showCtrlNumbers(this), el => el.child(div().w(14).flex_none().font_family("Arial").font_weight(900).italic().text_size(13).text_color(w.active ? "#F5C542" : "#888F9A").child(String(shortcut))))
+          .when(shortcut !== null && shortcut <= 9 && showCtrlNumbers(this), el => el.child(div().w(14).flex_none().when(ufc, n => n.font_family("Arial").font_weight(900).italic()).text_size(13).text_color(ufc ? (w.active ? "#F5C542" : "#888F9A") : (w.active ? t.foreground : t.dim)).child(String(shortcut))))
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)))
-          .child(image(fighter.icon).size(22).flex_none())
+          .when(Boolean(fighter), el => el.child(image(fighter.icon).size(22).flex_none()))
+          .when(!fighter && !tree, el => el.child(spaceAvatar(w, t)))
           .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
   }
 
-  compact({ w, shortcut }, t) {
-    const fighter = FIGHTERS.find(fighter => fighter.id === this.fighterAssignments[w.id]) ?? FIGHTERS[0];
+  compact({ w, shortcut }, t, ufc) {
+    const fighter = ufc ? (FIGHTERS.find(fighter => fighter.id === this.fighterAssignments[w.id]) ?? FIGHTERS[0]) : null;
     return railCell(h_flex()
       .id(`space-${w.id}`)
-      .tooltip(`${w.name} · ${fighter.name}`)
+      .tooltip(fighter ? `${w.name} · ${fighter.name}` : w.name)
       .relative()
       .w(RAIL_CELL)
       .h(26)
@@ -502,12 +552,12 @@ export default class Spaces extends View {
       .items_center()
       .when(w.active, (el) => el.bg(t.selected))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
-      .when(HAS_COUNTRY_WASH.has(fighter.id) && flagSettings().enabled, el => el.child(countryWash(fighter.id)))
+      .when(fighter && HAS_COUNTRY_WASH.has(fighter.id) && flagSettings().enabled, el => el.child(countryWash(fighter.id)))
       .on_mouse_down("right", () => this.menu(w))
       .on_click(() => run("space.select", { id: w.id }))
-      .child(div().relative().size(24).flex_none()
-        .child(image(fighter.icon).size(24))
-        .when(shortcut !== null && shortcut <= 9 && showCtrlNumbers(this), el => el.child(div().absolute().left(-1).top(-1).size(11).rounded(6).border_1().border_color(t.chrome).bg(t.selected).items_center().justify_center().text_size(8).font_family("Arial").font_weight(900).italic().text_color(w.active ? "#F5C542" : "#888F9A").child(String(shortcut)))))
+      .child(div().relative().size(24).flex_none().flex().items_center().justify_center()
+        .child(fighter ? image(fighter.icon).size(24) : spaceAvatar(w, t))
+        .when(shortcut !== null && shortcut <= 9 && showCtrlNumbers(this), el => el.child(div().absolute().left(-1).top(-1).size(11).rounded(6).border_1().border_color(t.chrome).bg(t.selected).items_center().justify_center().text_size(8).when(ufc, n => n.font_family("Arial").font_weight(900).italic()).text_color(ufc ? (w.active ? "#F5C542" : "#888F9A") : (w.active ? t.foreground : t.dim)).child(String(shortcut)))))
       .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
@@ -522,9 +572,12 @@ export default class Spaces extends View {
     const collapsed = narrow();
     const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
-    const fighters = assignFighters(sp, shared("space.fighters"));
-    this.fighterAssignments = fighters.assignments;
-    if (fighters.changed) setShared("space.fighters", fighters.assignments);
+    const ufc = shared("ufc.enabled") !== false;
+    if (ufc) {
+      const fighters = assignFighters(sp, shared("space.fighters"));
+      this.fighterAssignments = fighters.assignments;
+      if (fighters.changed) setShared("space.fighters", fighters.assignments);
+    }
     const ids = new Set(sp.map(p => p.id));
     const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
     let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
@@ -543,6 +596,6 @@ export default class Spaces extends View {
           .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always")
         .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
-        .children(this.grouped(t, collapsed)));
+        .children(this.grouped(t, collapsed, ufc)));
   }
 }

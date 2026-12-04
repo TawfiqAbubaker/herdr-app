@@ -13,6 +13,7 @@ function find(node, id) {
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+const ufcEnabled = () => shared("ufc.enabled") !== false;
 
 // The next UFC card, from ESPN's public (unofficial, keyless) schedule. Its calendar
 // covers one year and starts each event at the main card.
@@ -142,10 +143,11 @@ export default class WorkspaceChrome extends View {
     this.fetched = 0;
     this.tried = 0;
     if (props?.footer || checking()) return;
-    if (!props?.card) this.refresh(cx);
+    if (!props?.card && ufcEnabled()) this.refresh(cx);
     // Rolls over to the next card, shows "Live now", keeps a live card's results
     // fresh, and retries a failed fetch.
     cx.timer.every(60e3, cx => {
+      if (!ufcEnabled()) return;
       if (!props?.card) {
         const now = Date.now();
         if (now - this.fetched > REFRESH && now - this.tried > RETRY) this.refresh(cx);
@@ -197,6 +199,23 @@ export default class WorkspaceChrome extends View {
     });
   }
 
+  toggleBrand(cx) {
+    const enabled = ufcEnabled();
+    const card = find(layout(), CARD);
+    setShared("ufc.enabled", !enabled);
+    if (enabled) {
+      setShared("ufc.card-was-open", Boolean(card && !card.hidden));
+      if (card && !card.hidden) run("layout.hide", { id: CARD });
+    } else {
+      if (card?.hidden && !narrow() && shared("ufc.card-was-open") && this.next()) {
+        toggleCard(this.next());
+      }
+      if (Date.now() - this.fetched > REFRESH && Date.now() - this.tried > RETRY) {
+        this.refresh(cx);
+      }
+    }
+  }
+
   // Which card and when, right of the logo. The logo already says UFC.
   nextEvent(t) {
     const e = this.next();
@@ -220,7 +239,7 @@ export default class WorkspaceChrome extends View {
     const root = v_flex().id("fight-card").size_full().bg(t.chrome)
       // No room for names on the rail.
       .on_size_change(() => { if (narrow()) run("layout.hide", { id: CARD }); });
-    if (!e || narrow()) return root;
+    if (!ufcEnabled() || !e || narrow()) return root;
     const where = [e.arena, e.city, e.country].filter(Boolean).join(", ");
     const fighter = (f, right, color) => {
       const icon = flag(f?.country);
@@ -284,9 +303,19 @@ export default class WorkspaceChrome extends View {
           .when(Boolean(updates().app.ready), el => el.child(collapsed ? ready.absolute().top(5).right(6) : ready)))
         .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })));
     }
+    const ufc = ufcEnabled();
+    const trafficLights = window()?.platform === "macos" && !window()?.fullscreen && (layout()?.traffic_lights?.[0] ?? 12) >= 0;
     return h_flex().size_full().bg(t.chrome).pl(collapsed ? 6 : 14).pr(10).pt(3).gap(4).items_center().text_size(13.5)
-      // Room for the macOS window buttons, unless the layout moved them off-screen.
-      .when(window()?.platform === "macos" && !window()?.fullscreen && !collapsed && (layout()?.traffic_lights?.[0] ?? 12) >= 0, el => el.pl(76))
-      .when(!collapsed, el => el.child(svg("mods/ufc-chrome/ufc.svg").w(44).h(15).flex_none().text_color("#D20A0A")).child(this.nextEvent(t)));
+      .when(trafficLights && !collapsed, el => el.pl(76))
+      .when(!collapsed || !trafficLights, el => el.child(
+        h_flex().id("switch-brand").h(24).flex_none().gap(6).items_center().cursor_pointer()
+          .tooltip(ufc ? "Switch to Herdr" : "Switch to UFC")
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => this.toggleBrand(cx))
+          .when(ufc, button => button.child(svg("mods/ufc-chrome/ufc.svg").w(collapsed ? 26 : 44).h(15).text_color("#D20A0A")))
+          .when(!ufc, button => button.child(image("frame/welcome/herdr.png").size(18).rounded(4))
+            .when(!collapsed, button => button.child(div().font_semibold().text_color(t.foreground).child("Herdr"))))
+      ))
+      .when(ufc && !collapsed, el => el.child(this.nextEvent(t)));
   }
 }

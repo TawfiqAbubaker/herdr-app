@@ -6,7 +6,7 @@ import { initFlagControls, flagControls, numberControls } from "./flag-controls.
 
 function menuItems(view) {
   return [
-    { label: "Choose fighter…", icon: "square", picker: true },
+    ...(shared("ufc.enabled") === false ? [] : [{ label: "Choose fighter…", icon: "square", picker: true }]),
     { label: "Rename", icon: "square-pen", command: "space.rename", args: { id: view.spaceId } },
     ...(view.checkout ? [
       { label: "New worktree", icon: "git-branch", action: "new" },
