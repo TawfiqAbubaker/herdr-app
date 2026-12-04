@@ -11,9 +11,10 @@ export default class Tabs extends View {
     cx.spawn(async () => {
       for (;;) {
         const command = await nextCommand();
-        if (command === "toggle-sidebar") {
-          toggleSidebar();
-          continue;
+        switch (command) {
+          case "toggle-sidebar": toggleSidebar(); continue;
+          case "toggle-sidebar-hidden": toggleSidebar("hide"); continue;
+          case "toggle-sidebar-rail": toggleSidebar("rail"); continue;
         }
         if (command !== "confirm-close") continue;
         const space = spaces().find((s) => s.active);
@@ -133,13 +134,12 @@ export default class Tabs extends View {
         .when(shown.length > 0, el => el.child(Scrollbar.horizontal("tab-scroll").viewport_from_layout().absolute().top(0).left(0).right(0).h(6)))
       : tabList.flex_1().items_center().overflow_x_scrollbar();
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome)
-      .when(!joined, el => el.border_b(1).border_color(t.border))
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
       .when(Boolean(sidebar), el => el.child(Button.new("toggle-sidebar").size(26).flex_none().flex().items_center().justify_center().rounded(6)
         .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).focus(s => s.bg(t.selected))
         .accessibility_label(sidebarLabel).tooltip(sidebarLabel).on_mouse_down("left", stop)
-        .on_click(toggleSidebar).child(svg("mods/workspace-chrome/sidebar.svg").size(15))))
+        .on_click(() => toggleSidebar()).child(svg("mods/workspace-chrome/sidebar.svg").size(15))))
       .child(tabStrip)
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .child(h_flex().id("codex-search").h(26).px(8).gap(5).flex_none().items_center().rounded(6)

@@ -83,7 +83,7 @@
         "on": {
           "work-body": {
             "background": "chrome",
-            "padding": [0, 8]
+            "padding": 0
           }
         }
       }
@@ -240,6 +240,7 @@
                     "width": 1,
                     "color": "#f2ecdca3"
                   },
+                  "focus_lone": false,
                   "radius": 0,
                   "gap": 8,
                   "lone": true
@@ -280,7 +281,7 @@
               "hidden": true
             }
           ],
-          "padding": 8,
+          "padding": [8, 0],
           "gap": 8
         },
         {
@@ -303,10 +304,6 @@
     4,
     2
   ],
-  "divider": {
-    "width": 1,
-    "color": "border"
-  },
   "titlebar": "none",
   "traffic_lights": [
     -200,

@@ -36,19 +36,24 @@ export function findNode(node, id) {
   return null;
 }
 
-export function toggleSidebar() {
+export function toggleSidebar(mode) {
   const root = layout();
   const sidebar = findNode(root, SIDEBAR.id);
   if (!sidebar) return;
   const width = sidebar.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
-  if (sidebar.hidden || !expanded(width)) {
-    rememberWidth(root, sidebar);
+  const current = sidebar.hidden ? "hide" : expanded(width) ? "expanded" : "rail";
+  if (current === "expanded") setShared(sidebarWidthKey(), width);
+  else rememberWidth(root, sidebar);
+
+  const target = mode ?? sidebarMode();
+  if (current === target || (!mode && current !== "expanded")) {
     const remembered = shared(sidebarWidthKey());
     resizeSidebar(expanded(width) ? width : expanded(remembered) ? remembered : DEFAULT_SIDEBAR_WIDTH);
     if (sidebar.hidden) showSidebar();
-    return;
+  } else if (target === "hide") {
+    hideSidebar();
+  } else {
+    resizeSidebar(railWidth());
+    if (sidebar.hidden) showSidebar();
   }
-  setShared(sidebarWidthKey(), width);
-  if (sidebarMode() === "hide") hideSidebar();
-  else resizeSidebar(railWidth());
 }
