@@ -305,14 +305,16 @@ export default class WorkspaceChrome extends View {
     }
     const ufc = ufcEnabled();
     const trafficLights = window()?.platform === "macos" && !window()?.fullscreen && (layout()?.traffic_lights?.[0] ?? 12) >= 0;
-    return h_flex().size_full().bg(t.chrome).pl(collapsed ? 6 : 14).pr(10).pt(3).gap(4).items_center().text_size(13.5)
+    return h_flex().size_full().bg(t.chrome).gap(4).items_center().text_size(13.5)
+      .when(collapsed, el => el.justify_center())
+      .when(!collapsed, el => el.pl(14).pr(10).pt(3))
       .when(trafficLights && !collapsed, el => el.pl(76))
       .when(!collapsed || !trafficLights, el => el.child(
         h_flex().id("switch-brand").h(24).flex_none().gap(6).items_center().cursor_pointer()
           .tooltip(ufc ? "Switch to Herdr" : "Switch to UFC")
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click((_e, cx) => this.toggleBrand(cx))
-          .when(ufc, button => button.child(svg("mods/ufc-chrome/ufc.svg").w(collapsed ? 26 : 44).h(15).text_color("#D20A0A")))
+          .when(ufc, button => button.child(svg("mods/ufc-chrome/ufc.svg").w(collapsed ? 32 : 44).h(collapsed ? 17 : 15).text_color("#D20A0A")))
           .when(!ufc, button => button.child(image("frame/welcome/herdr.png").size(18).rounded(4))
             .when(!collapsed, button => button.child(div().font_semibold().text_color(t.foreground).child("Herdr"))))
       ))

@@ -1,12 +1,13 @@
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, props, exec, run, theme, shared, setShared, openOverlay, closeOverlay } from "herdr";
+import { spaces, panes, props, exec, run, theme, shared, setShared, openOverlay, closeOverlay, layoutOptions } from "herdr";
 import { FIGHTERS } from "./fighters.js";
-import { initFlagControls, flagControls, numberControls } from "./flag-controls.js";
+import { initFlagControls, flagControls } from "./flag-controls.js";
 
 function menuItems(view) {
+  const fighters = shared("ufc.enabled") !== false && (layoutOptions().space_marks ?? "ufc") === "ufc";
   return [
-    ...(shared("ufc.enabled") === false ? [] : [{ label: "Choose fighter…", icon: "square", picker: true }]),
+    ...(fighters ? [{ label: "Choose fighter…", icon: "square", picker: true }] : []),
     { label: "Rename", icon: "square-pen", command: "space.rename", args: { id: view.spaceId } },
     ...(view.checkout ? [
       { label: "New worktree", icon: "git-branch", action: "new" },
@@ -114,7 +115,6 @@ export function renderSpaceMenu(view) {
         .on_click(() => closeOverlay(props().overlay))
         .child(svg("mods/workspace-chrome/x.svg").size(14))))
     .child(flagControls(view, t))
-    .child(numberControls(t))
     .child(v_flex().flex_1().min_h(0).gap(6).overflow_y_scrollbar().children(rows))
     .child(div().flex_none().text_size(11).text_color(t.dim).child("Choose a portrait to assign it to this space."));
 }

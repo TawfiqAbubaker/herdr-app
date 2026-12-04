@@ -9,7 +9,7 @@ import { initCtrlNumbers, syncCtrlNumbers, showCtrlNumbers } from "./ctrl-number
 import { HAS_COUNTRY_WASH, countryWash, flagSettings } from "./country-wash.js";
 import { initSpaceMenu, renderSpaceMenu } from "./space-menus.js";
 import { v_flex, h_flex } from "gpui-base";
-import { checking, props, spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, nextCommand } from "herdr";
+import { checking, props, spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, layoutOptions, nextCommand } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -53,17 +53,37 @@ function loadGitCache(now) {
 
 // What a stored color name looks like on an avatar (the same in every mod
 // that draws space avatars): one strong color per hue, light and dark alike.
-const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+const STRONG = { ansi6: "#1b8a7e", ansi3: "#c8653a", ansi4: "#3f74d9", ansi5: "#7461e0", ansi2: "#2f8f55", ansi1: "#c24f84" };
 
 
 const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
-function spaceAvatar(space, t) {
+const luminance = hex => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().rounded(5).bg(fill)
+  .items_center().justify_center().text_size(text).font_bold()
+  // White on the strong colors; on a custom color, whichever of white or near-black reads better.
+  .text_color(/^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
+  .child(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"));
+
+function spaceMark(space, t, mode, rail = false) {
   const color = shared("space.colors")?.[space.id] ?? "ansi6";
-  const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
-  const name = space.name;
-  const label = EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
-  return h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center()
-    .text_size(10.5).font_bold().text_color("#ffffff").child(label);
+  const fill = /^#[0-9a-f]{6}$/i.test(color) ? color : t[color] ?? t.ansi6;
+  if (mode === "letter") return letterMark(space.name, STRONG[color] ?? fill, 18, 10.5);
+  const emoji = EMOJI.exec(space.name)?.[0];
+  const dot = emoji ? div().text_size(rail ? 14 : 13).child(emoji)
+    : div().size(rail ? 12 : 9).rounded(rail ? 4 : 3).bg(fill);
+  if (rail) return dot.opacity(space.active || emoji ? 1 : 0.75);
+  return h_flex().w(15).flex_none().items_center().justify_center().child(dot);
+}
+
+function railNumber(shortcut, space, t, ufc) {
+  return h_flex().absolute().left(0).top(0).size(15).rounded_full().border_1()
+    .border_color(t.chrome).bg(t.selected).items_center().justify_center()
+    .text_size(10).line_height("12px").font_bold()
+    .text_color(ufc && space.active ? "#F5C542" : t.foreground).child(String(shortcut));
 }
 
 // A space speaks up only when something in it needs you.
@@ -391,9 +411,9 @@ export default class Spaces extends View {
   }
 
   // The rows, under a header per machine once one isn't this computer.
-  grouped(t, collapsed, ufc) {
+  grouped(t, collapsed, marks) {
     const rows = this.ordered();
-    const draw = (r) => (collapsed ? this.compact(r, t, ufc) : this.row(r, t, ufc));
+    const draw = (r) => (collapsed ? this.compact(r, t, marks) : this.row(r, t, marks));
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
       const layout = machines().find(k => k.name === m)?.layout;
@@ -480,9 +500,10 @@ export default class Spaces extends View {
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
   }
 
-  row({ w, i, g, tree, shortcut }, t, ufc) {
+  row({ w, i, g, tree, shortcut }, t, marks) {
     const on = w.active;
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
+    const ufc = marks === "ufc";
     const fighter = ufc ? (FIGHTERS.find(fighter => fighter.id === this.fighterAssignments[w.id]) ?? FIGHTERS[0]) : null;
     return v_flex()
       .relative()
@@ -534,13 +555,14 @@ export default class Spaces extends View {
           .when(shortcut !== null && shortcut <= 9 && showCtrlNumbers(this), el => el.child(div().w(14).flex_none().when(ufc, n => n.font_family("Arial").font_weight(900).italic()).text_size(13).text_color(ufc ? (w.active ? "#F5C542" : "#888F9A") : (w.active ? t.foreground : t.dim)).child(String(shortcut))))
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)))
           .when(Boolean(fighter), el => el.child(image(fighter.icon).size(22).flex_none()))
-          .when(!fighter && !tree, el => el.child(spaceAvatar(w, t)))
+          .when(!fighter && !tree, el => el.child(spaceMark(w, t, marks)))
           .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
   }
 
-  compact({ w, shortcut }, t, ufc) {
+  compact({ w, shortcut }, t, marks) {
+    const ufc = marks === "ufc";
     const fighter = ufc ? (FIGHTERS.find(fighter => fighter.id === this.fighterAssignments[w.id]) ?? FIGHTERS[0]) : null;
     return railCell(h_flex()
       .id(`space-${w.id}`)
@@ -552,13 +574,11 @@ export default class Spaces extends View {
       .items_center()
       .when(w.active, (el) => el.bg(t.selected))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
-      .when(fighter && HAS_COUNTRY_WASH.has(fighter.id) && flagSettings().enabled, el => el.child(countryWash(fighter.id)))
       .on_mouse_down("right", () => this.menu(w))
       .on_click(() => run("space.select", { id: w.id }))
-      .child(div().relative().size(24).flex_none().flex().items_center().justify_center()
-        .child(fighter ? image(fighter.icon).size(24) : spaceAvatar(w, t))
-        .when(shortcut !== null && shortcut <= 9 && showCtrlNumbers(this), el => el.child(div().absolute().left(-1).top(-1).size(11).rounded(6).border_1().border_color(t.chrome).bg(t.selected).items_center().justify_center().text_size(8).when(ufc, n => n.font_family("Arial").font_weight(900).italic()).text_color(ufc ? (w.active ? "#F5C542" : "#888F9A") : (w.active ? t.foreground : t.dim)).child(String(shortcut)))))
-      .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
+      .child(fighter ? image(fighter.icon).size(22) : spaceMark(w, t, marks, true))
+      .when(shortcut !== null && shortcut <= 9 && showCtrlNumbers(this), el => el.child(railNumber(shortcut, w, t, ufc)))
+      .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
   close() {
@@ -572,8 +592,9 @@ export default class Spaces extends View {
     const collapsed = narrow();
     const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
-    const ufc = shared("ufc.enabled") !== false;
-    if (ufc) {
+    const choice = layoutOptions().space_marks ?? "ufc";
+    const marks = choice === "ufc" && shared("ufc.enabled") === false ? "letter" : choice;
+    if (marks === "ufc") {
       const fighters = assignFighters(sp, shared("space.fighters"));
       this.fighterAssignments = fighters.assignments;
       if (fighters.changed) setShared("space.fighters", fighters.assignments);
@@ -594,8 +615,8 @@ export default class Spaces extends View {
         .when(!collapsed, el => el.child("Spaces"))
         .child(div().id("space-new").size(collapsed ? 26 : 20).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
-      .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always")
+      .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("hover")
         .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
-        .children(this.grouped(t, collapsed, ufc)));
+        .children(this.grouped(t, collapsed, marks)));
   }
 }

@@ -4,7 +4,7 @@ import { View, div, image, svg } from "gpui-kit";
 import { idleScene } from "./idle-scene.js";
 import { workingScene } from "./working-scene.js";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, layout } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -17,15 +17,6 @@ function find(node, id) {
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
-
-// To the rail (on macOS wide enough for the traffic lights), or back to the width it had.
-function toggleSidebar() {
-  const width = find(layout(), "sidebar")?.size?.px;
-  if (!narrow()) setShared("sidebar.width", width);
-  // Mods edited before the rail went by width still read the flag.
-  setShared("sidebar.collapsed", !narrow());
-  run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 76 : 44 });
-}
 
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
 
@@ -321,17 +312,12 @@ export default class Agents extends View {
       // An agent on another machine (`vps/t7`) says which.
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
       if (collapsed) {
-        return h_flex()
-          .id(`ag-${a.address}`)
-          .h(26)
-          .px(8)
-          .flex_none()
-          .items_center()
-          .gap(4)
-          .hover((s) => s.bg(t.hover))
+        return h_flex().flex_none().justify_center().child(h_flex().id(`ag-${a.address}`).w(36).h(26).px(1).gap(3)
+          .flex_none().items_center().when(a.focused, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
+          .tooltip(`${a.space_name} · ${a.tab_name}`)
           .on_click(() => run("pane.focus", { pane: a.pane }))
-          .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(t.muted).child(String(i + 1)))
-          .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
+          .child(h_flex().flex_1().min_w(0).justify_end().child(pic ?? div().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1))))
+          .child(this.status(t, a, true)));
       }
       const when = this.since(a);
       const idle = a.status === "idle" && !a.focused;
@@ -495,7 +481,7 @@ export default class Agents extends View {
         el.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
       )
       // Extend the scroll viewport upward so DC fits without clipping his head.
-      .child(v_flex().id("ag-list").flex_1().min_h(0).when(byPriority && !collapsed && !hiddenCharacters.dc && groups[0]?.id === "sec-2", el => el.mt(-12)).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").children(rows))
+      .child(v_flex().id("ag-list").flex_1().min_h(0).when(byPriority && !collapsed && !hiddenCharacters.dc && groups[0]?.id === "sec-2", el => el.mt(-12)).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("hover").children(rows))
       .when(collapsed, (el) =>
         el.child(
           h_flex()
@@ -508,7 +494,7 @@ export default class Agents extends View {
                 .text_size(13)
                 .text_color(t.dim)
                 .hover((s) => s.text_color(t.foreground))
-                .on_click(toggleSidebar)
+                .on_click(() => run("tabs-indexed.toggle-sidebar"))
                 .child("»"),
             ),
         ),

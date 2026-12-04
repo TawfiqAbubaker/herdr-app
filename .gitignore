@@ -17,6 +17,7 @@
 !/mods/tabs-indexed/
 /mods/tabs-indexed/*
 !/mods/tabs-indexed/main.js
+!/mods/tabs-indexed/sidebar.js
 !/mods/tabs-indexed/mod.json
 !/mods/tabs-indexed/jsconfig.json
 !/mods/tabs-indexed/*.svg

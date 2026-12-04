@@ -1,8 +1,7 @@
-import { appHome, checking, exec, shared, setShared, window } from "herdr";
+import { appHome, checking, exec, layoutOptions, shared, window } from "herdr";
 
-// Global preference; missing means the usual always-visible numbers.
-export const hideSpaceNumbers = () => shared("spaces.hide-numbers-until-ctrl") === true;
-export const setHideSpaceNumbers = value => setShared("spaces.hide-numbers-until-ctrl", Boolean(value));
+const hideSpaceNumbers = () => layoutOptions().hide_space_numbers
+  ?? (shared("spaces.hide-numbers-until-ctrl") === true);
 
 // Modifier events on sidebar elements don't reach a focused terminal. The
 // macOS helper waits for a Ctrl-state change; only changes notify this view.

@@ -1,15 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
-import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand } from "herdr";
-
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
+import { Button, h_flex, Scrollbar, ScrollHandle } from "gpui-base";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, layoutOptions, settings, nextCommand } from "herdr";
+import { expanded, findNode, sidebarMode, toggleSidebar } from "./sidebar.js";
 
 export default class Tabs extends View {
   init(_props, cx) {
@@ -19,6 +11,10 @@ export default class Tabs extends View {
     cx.spawn(async () => {
       for (;;) {
         const command = await nextCommand();
+        if (command === "toggle-sidebar") {
+          toggleSidebar();
+          continue;
+        }
         if (command !== "confirm-close") continue;
         const space = spaces().find((s) => s.active);
         const tab = space?.tabs?.find((t) => t.active);
@@ -70,6 +66,7 @@ export default class Tabs extends View {
 
   render() {
     const t = theme();
+    const joined = layoutOptions().joined_tabs === true;
     const space = spaces().find(p => p.active);
     const shown = space?.tabs ?? [];
     const active = shown.findIndex(tab => tab.active);
@@ -86,11 +83,14 @@ export default class Tabs extends View {
       const program = panes().find(p => p.tab === c.id && p.program?.agent)?.program ?? panes().find(p => p.tab === c.id)?.program;
       const name = /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name;
       const label = c.named ? `${c.index} · ${name}` : name;
-      return h_flex().id(`tab-${c.id}`).h(24).px(10).gap(7).items_center().flex_none().text_size(12.8)
+      const attached = joined && c.active;
+      return h_flex().id(`tab-${c.id}`).h(joined ? 28 : 24).px(10).gap(7).items_center().flex_none().text_size(12.8)
         // A rename or status dot on this or an earlier tab can push the active one out.
         .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
-        .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active ? t.foreground : t.muted)
-        .hover(s => s.bg(t.hover))
+        .when(attached, el => el.bg(t.background).font_medium())
+        .when(!attached, el => el.border(1).border_color(c.active ? t.border : t.chrome)
+          .bg(c.active ? t.raised : t.chrome).hover(s => s.bg(t.hover)))
+        .text_color(c.active ? t.foreground : t.muted)
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
@@ -104,12 +104,14 @@ export default class Tabs extends View {
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
     };
-    const root = layout(), sidebar = find(root, "sidebar"), w = window();
+    const root = layout(), sidebar = findNode(root, "sidebar"), w = window();
+    const sidebarLabel = sidebar?.hidden || !expanded(sidebar?.size?.px) ? "Show sidebar"
+      : sidebarMode() === "hide" ? "Hide sidebar" : "Fold sidebar to rail";
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
       ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
-    const panel = find(root, "panel"), body = find(root, "panel-body");
+    const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon) => {
@@ -122,12 +124,23 @@ export default class Tabs extends View {
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         }).child(svg(icon).size(14)).child(label);
     };
-    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
+    const tabList = h_flex().id("tab-scroll").min_w(0).h_full().gap(3).track_scroll(this.scroll)
+      .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
+      .children(shown.map(item));
+    // The stock joined tabs keep their scrollbar above the tabs so it never cuts the seam.
+    const tabStrip = joined
+      ? div().relative().flex_1().min_w(0).h_full().child(tabList.items_end().overflow_x_scroll())
+        .when(shown.length > 0, el => el.child(Scrollbar.horizontal("tab-scroll").viewport_from_layout().absolute().top(0).left(0).right(0).h(6)))
+      : tabList.flex_1().items_center().overflow_x_scrollbar();
+    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome)
+      .when(!joined, el => el.border_b(1).border_color(t.border))
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)
-        .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
-        .children(shown.map(item)))
+      .when(Boolean(sidebar), el => el.child(Button.new("toggle-sidebar").size(26).flex_none().flex().items_center().justify_center().rounded(6)
+        .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).focus(s => s.bg(t.selected))
+        .accessibility_label(sidebarLabel).tooltip(sidebarLabel).on_mouse_down("left", stop)
+        .on_click(toggleSidebar).child(svg("mods/workspace-chrome/sidebar.svg").size(15))))
+      .child(tabStrip)
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .child(h_flex().id("codex-search").h(26).px(8).gap(5).flex_none().items_center().rounded(6)
         .text_size(12).text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground))
