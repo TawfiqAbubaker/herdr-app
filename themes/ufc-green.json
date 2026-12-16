@@ -8,8 +8,8 @@
     "#5f6460", "#ec7a80", "#a6d6a0", "#f0d390", "#89bbe8", "#cba3e2", "#7ccbc1", "#eff1ef"
   ],
   "colors": {
-    "chrome": "#0b0c0b",
-    "canvas": "#0b0c0b",
+    "chrome": "#000000",
+    "canvas": "#000000",
     "surface": "#121312",
     "popover": "#171817",
     "raised": "#1c1e1c",

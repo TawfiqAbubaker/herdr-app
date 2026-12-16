@@ -140,6 +140,18 @@
         }
       ]
     },
+    "sidebar_scale": {
+      "kind": "choice",
+      "label": "Sidebar scale",
+      "description": "Scale text, icons, rows, and spacing in the Spaces and Agents sidebars.",
+      "default": "1",
+      "choices": [
+        { "value": "0.8", "label": "80%" },
+        { "value": "0.9", "label": "90%" },
+        { "value": "1", "label": "100%" },
+        { "value": "1.1", "label": "110%" }
+      ]
+    },
     "hide_space_numbers": {
       "kind": "switch",
       "label": "Hide space numbers until Ctrl is held",

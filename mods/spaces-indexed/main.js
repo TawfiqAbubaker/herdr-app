@@ -11,6 +11,16 @@ import { initSpaceMenu, renderSpaceMenu } from "./space-menus.js";
 import { v_flex, h_flex } from "gpui-base";
 import { checking, props, spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, layoutOptions, nextCommand } from "herdr";
 
+const uiScale = (value) => {
+  const configured = Number(layoutOptions().sidebar_scale ?? 1);
+  const factor = Number.isFinite(configured) ? Math.min(1.1, Math.max(0.8, configured)) : 1;
+  if (typeof value === "string") {
+    const px = /^(\-?\d+(?:\.\d+)?)px$/.exec(value);
+    return px ? `${Number(px[1]) * factor}px` : value;
+  }
+  return typeof value === "number" ? value * factor : value;
+};
+
 function find(node, id) {
   if (node?.id === id) return node;
   for (const child of node?.children ?? []) {
@@ -62,8 +72,8 @@ const luminance = hex => {
     .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().rounded(5).bg(fill)
-  .items_center().justify_center().text_size(text).font_bold()
+const letterMark = (name, fill, size, text) => h_flex().size(uiScale(size)).flex_none().rounded(uiScale(5)).bg(fill)
+  .items_center().justify_center().text_size(uiScale(text)).font_bold()
   // White on the strong colors; on a custom color, whichever of white or near-black reads better.
   .text_color(/^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
   .child(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"));
@@ -73,16 +83,16 @@ function spaceMark(space, t, mode, rail = false) {
   const fill = /^#[0-9a-f]{6}$/i.test(color) ? color : t[color] ?? t.ansi6;
   if (mode === "letter") return letterMark(space.name, STRONG[color] ?? fill, 18, 10.5);
   const emoji = EMOJI.exec(space.name)?.[0];
-  const dot = emoji ? div().text_size(rail ? 14 : 13).child(emoji)
-    : div().size(rail ? 12 : 9).rounded(rail ? 4 : 3).bg(fill);
+  const dot = emoji ? div().text_size(uiScale(rail ? 14 : 13)).child(emoji)
+    : div().size(uiScale(rail ? 12 : 9)).rounded(uiScale(rail ? 4 : 3)).bg(fill);
   if (rail) return dot.opacity(space.active || emoji ? 1 : 0.75);
-  return h_flex().w(15).flex_none().items_center().justify_center().child(dot);
+  return h_flex().w(uiScale(15)).flex_none().items_center().justify_center().child(dot);
 }
 
 function railNumber(shortcut, space, t, ufc) {
-  return h_flex().absolute().left(0).top(0).size(15).rounded_full().border_1()
+  return h_flex().absolute().left(uiScale(0)).top(uiScale(0)).size(uiScale(15)).rounded_full().border(uiScale(1))
     .border_color(t.chrome).bg(t.selected).items_center().justify_center()
-    .text_size(10).line_height("12px").font_medium()
+    .text_size(uiScale(10)).line_height(uiScale("12px")).font_medium()
     .text_color(ufc && space.active ? "#F5C542" : t.foreground).child(String(shortcut));
 }
 
@@ -421,7 +431,7 @@ export default class Spaces extends View {
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
         || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
     };
-    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
+    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(uiScale(28)).flex_none().px(uiScale(collapsed ? 0 : 8)).items_center().when(collapsed, el => el.justify_center()).text_size(uiScale(12)).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(draw);
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
@@ -432,10 +442,10 @@ export default class Spaces extends View {
       const rebuilt = this.rebuilt(machine) || !!repair;
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
       const folded = this.folded.has(m);
-      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
-      const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
-      const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
-        .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
+      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(uiScale(13)).flex_none();
+      const badge = div().absolute().right(uiScale(-3)).bottom(uiScale(-2)).size(uiScale(6)).rounded(uiScale(3)).border(uiScale(1)).border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
+      const head = h_flex().id(`machine-${m ?? "local"}`).h(uiScale(26)).flex_none().px(uiScale(collapsed ? 0 : 8)).gap(uiScale(7)).items_center().text_size(uiScale(11)).text_color(t.dim)
+        .when(collapsed, el => el.mt(uiScale(4)).w(uiScale(RAIL_CELL)).justify_center().rounded(uiScale(6)).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
         .cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
@@ -447,32 +457,32 @@ export default class Spaces extends View {
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
         .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
           .when(!connected && !rebuilt && !login, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
-          .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
-            .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
+          .when(rebuilt, el => el.child(h_flex().flex_none().gap(uiScale(3)).items_center()
+            .child(div().max_w(uiScale(140)).truncate().child(repair?.error || "rebuilt ·"))
             .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? t.blocked : t.muted)
               .hover(s => s.text_color(t.foreground))
               .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
-          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
+          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(uiScale(4)).rounded(uiScale(4)).hover(s => s.bg(t.hover).text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
-          .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
-          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
-      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
-        .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+          .child(div().size(uiScale(6)).rounded(uiScale(3)).flex_none().bg(connected ? t.ansi2 : t.dim))
+          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(uiScale(11)).flex_none()));
+      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(uiScale(28)).flex_none().px(uiScale(collapsed ? 0 : 8)).gap(uiScale(7)).items_center().rounded(uiScale(7))
+        .text_size(uiScale(12)).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
-        .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
-          .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
-            .child(svg("mods/workspace-chrome/plus.svg").size(10))))
-        .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(12)).child("New space there"));
+        .when(collapsed, el => el.w(uiScale(RAIL_CELL)).rounded(uiScale(6)).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
+          .child(h_flex().size(uiScale(18)).rounded(uiScale(5)).border(uiScale(1)).border_color(t.dim).items_center().justify_center()
+            .child(svg("mods/workspace-chrome/plus.svg").size(uiScale(10)))))
+        .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(uiScale(12))).child("New space there"));
       if (!collapsed && rebuilt) return [head];
       const cell = collapsed ? railCell : (el) => el;
-      const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
-        .child(div().text_size(11).text_color(t.blocked).child("needs a login: run"))
-        .child(h_flex().gap(5).items_center()
-          .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(11).text_color(t.muted).child(login))
-          .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)
-            .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
+      const guidance = !collapsed && login ? [v_flex().px(uiScale(8)).pb(uiScale(6)).gap(uiScale(3)).flex_none()
+        .child(div().text_size(uiScale(11)).text_color(t.blocked).child("needs a login: run"))
+        .child(h_flex().gap(uiScale(5)).items_center()
+          .child(div().flex_1().min_w(uiScale(0)).truncate().tooltip(login).text_size(uiScale(11)).text_color(t.muted).child(login))
+          .child(div().id(`machine-login-copy-${m}`).flex_none().px(uiScale(5)).py(uiScale(2)).rounded(uiScale(4))
+            .text_size(uiScale(11)).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
       return [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
@@ -490,13 +500,13 @@ export default class Spaces extends View {
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
     return h_flex()
       .flex_1()
-      .min_w(0)
-      .gap(5)
+      .min_w(uiScale(0))
+      .gap(uiScale(5))
       .justify_end()
       .items_center()
-      .text_size(11.5)
+      .text_size(uiScale(11.5))
       .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
+      .when(Boolean(where), (el) => el.child(div().min_w(uiScale(0)).truncate().child(where)))
       .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`\u2191${g.ahead}`)))
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
   }
@@ -512,8 +522,8 @@ export default class Spaces extends View {
       .relative()
       .id(`space-${w.id}`)
       .tooltip(fighter ? `${w.name} · ${fighter.name}` : w.name)
-      .px(8)
-      .h(rowHeight({ tree }))
+      .px(uiScale(8))
+      .h(uiScale(rowHeight({ tree })))
       .flex_none()
       .justify_center()
       .when(on, (el) => el.bg(t.selected))
@@ -525,9 +535,9 @@ export default class Spaces extends View {
       }))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
-        div().absolute().left(0).right(0).h(2).bg(t.accent)
-          .when(fromIndex < i, line => line.bottom(0))
-          .when(fromIndex > i, line => line.top(0)),
+        div().absolute().left(uiScale(0)).right(uiScale(0)).h(uiScale(2)).bg(t.accent)
+          .when(fromIndex < i, line => line.bottom(uiScale(0)))
+          .when(fromIndex > i, line => line.top(uiScale(0))),
       ))
       .on_mouse_down("left", () => {
         this.pressed = w.id;
@@ -556,22 +566,22 @@ export default class Spaces extends View {
       .child(
         h_flex()
           .relative()
-          .min_w(0)
-          .gap(5)
+          .min_w(uiScale(0))
+          .gap(uiScale(5))
           .items_center()
-          .when(Boolean(tree), el => el.pl(22))
-          .child(h_flex().relative().flex_none().gap(5).items_center()
-            .when(showFlag, group => group.child(div().absolute().top(-2).bottom(-2).left(showNumber ? -5 : -2).right(-2)
+          .when(Boolean(tree), el => el.pl(uiScale(22)))
+          .child(h_flex().relative().flex_none().gap(uiScale(5)).items_center()
+            .when(showFlag, group => group.child(div().absolute().top(uiScale(-2)).bottom(uiScale(-2)).left(uiScale(showNumber ? -5 : -2)).right(uiScale(-2))
               .child(countryWash(fighter.id, on ? t.selected : this.hoveredFlag === w.id ? t.hover : t.chrome, flags))))
             // Ctrl+1..9 counts only top-level rows, skipping nested worktrees.
-            .when(showNumber, group => group.child(div().ml(-2).w(10).flex_none()
+            .when(showNumber, group => group.child(div().ml(uiScale(-2)).w(uiScale(10)).flex_none()
               .when(ufc, number => number.font_family("Arial").font_weight(400).italic())
-              .text_size(13).text_color(ufc ? (on ? "#F5C542" : "#888F9A") : (on ? t.foreground : t.dim))
+              .text_size(uiScale(13)).text_color(ufc ? (on ? "#F5C542" : "#888F9A") : (on ? t.foreground : t.dim))
               .child(String(shortcut))))
-            .when(Boolean(tree), group => group.child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-            .when(Boolean(fighter), group => group.child(image(fighter.icon).size(22).flex_none()))
+            .when(Boolean(tree), group => group.child(svg("mods/workspace-chrome/branch.svg").size(uiScale(13)).flex_none().text_color(t.dim)))
+            .when(Boolean(fighter), group => group.child(image(fighter.icon).size(uiScale(22)).flex_none()))
             .when(!fighter && !tree, group => group.child(spaceMark(w, t, marks))))
-          .child(div().flex_initial().min_w(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
+          .child(div().flex_initial().min_w(uiScale(0)).max_w(uiScale(150)).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
   }
@@ -583,17 +593,17 @@ export default class Spaces extends View {
       .id(`space-${w.id}`)
       .tooltip(fighter ? `${w.name} · ${fighter.name}` : w.name)
       .relative()
-      .w(RAIL_CELL)
-      .h(26)
+      .w(uiScale(RAIL_CELL))
+      .h(uiScale(26))
       .justify_center()
       .items_center()
       .when(w.active, (el) => el.bg(t.selected))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_mouse_down("right", () => this.menu(w))
       .on_click(() => run("space.select", { id: w.id }))
-      .child(fighter ? image(fighter.icon).size(22) : spaceMark(w, t, marks, true))
+      .child(fighter ? image(fighter.icon).size(uiScale(22)) : spaceMark(w, t, marks, true))
       .when(shortcut !== null && shortcut <= 9 && showCtrlNumbers(this), el => el.child(railNumber(shortcut, w, t, ufc)))
-      .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
+      .child(div().absolute().right(uiScale(2)).text_size(uiScale(10)).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
   close() {
@@ -625,13 +635,13 @@ export default class Spaces extends View {
       changed = true;
     }
     if (changed) setShared("space.colors", kept);
-    return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
-      .child(h_flex().h(collapsed ? 31 : 21).flex_none().pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
-        .when(collapsed, el => el.pl(0).pr(0).justify_center())
+    return v_flex().size_full().min_h(uiScale(0)).bg(t.chrome).text_size(uiScale(13))
+      .child(h_flex().h(uiScale(collapsed ? 31 : 21)).flex_none().pl(uiScale(16)).pr(uiScale(10)).items_center().justify_between().text_size(uiScale(11.5)).text_color(t.dim)
+        .when(collapsed, el => el.pl(uiScale(0)).pr(uiScale(0)).justify_center())
         .when(!collapsed, el => el.child("Spaces"))
-        .child(div().id("space-new").size(collapsed ? 26 : 20).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
-      .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("hover")
+        .child(div().id("space-new").size(uiScale(collapsed ? 26 : 20)).flex_none().flex().items_center().justify_center().rounded(uiScale(6)).hover(s => s.bg(t.hover).text_color(t.foreground))
+          .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(uiScale(14)))))
+      .child(v_flex().flex_1().min_h(uiScale(0)).px(uiScale(collapsed ? 0 : 8)).pb(uiScale(14)).overflow_y_scrollbar().mode("hover")
         .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
         .children(this.grouped(t, collapsed, marks)));
   }
