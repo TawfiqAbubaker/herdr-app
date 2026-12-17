@@ -267,7 +267,7 @@
                       "background": "background",
                       "border": {
                         "width": 1,
-                        "color": "border"
+                        "color": "background"
                       },
                       "focus": {
                         "width": 1,
