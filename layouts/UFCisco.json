@@ -52,8 +52,7 @@
                 "border": {
                   "width": 1,
                   "color": "background"
-                },
-                "focus_lone": false
+                }
               }
             }
           }
@@ -273,10 +272,9 @@
                         "width": 1,
                         "color": "#f2ead257"
                       },
-                      "focus_lone": false,
                       "radius": 0,
                       "gap": 8,
-                      "lone": true
+                      "lone": false
                     }
                   }
                 },
